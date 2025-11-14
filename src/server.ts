@@ -1,0 +1,76 @@
+import express, { Request, Response, NextFunction } from 'express';
+import { json } from 'body-parser';
+import { authenticate, authorize } from './middleware/auth';
+
+interface User {
+    id: number;
+    username: string;
+    email: string;
+}
+
+// Initialize Express app
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+// Middleware
+app.use(json());
+
+// In-memory database
+const users: User[] = [
+    { id: 1, username: 'user1', email: 'user1@example.com' },
+    { id: 2, username: 'user2', email: 'user2@example.com' }
+];
+
+// Routes
+app.get('/', (req, res) => {
+  res.redirect('/api/users');
+});
+
+app.get('/api/users', (req: Request, res: Response) => {
+    res.json(users);
+});
+
+app.get('/api/users/:id', (req: Request, res: Response) => {
+    const user = users.find(u => u.id === parseInt(req.params.id));
+    if (!user) return res.status(404).json({ message: 'User not found' });
+    res.json(user);
+});
+
+app.get('/api/admin', authenticate, authorize(['admin']), (req, res) => {
+    res.json({ messager: `Hello admin ${req.user?.id}` })
+});
+
+app.post('/api/users', (req: Request, res: Response) => {
+    const { username, email } = req.body;
+
+    if (!username || !email) {
+        return res.status(400).json({ message: 'Username and email are required' });
+    }
+
+    const newUser: User = {
+        id: users.length + 1,
+        username,
+        email
+    };
+
+    users.push(newUser);
+    res.status(201).json(newUser);
+});
+
+// Error handling middleware
+app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
+    console.error(err.stack);
+    res.status(500).json({ message: 'Something went wrong!' });
+});
+
+// Start server
+import { AppDataSource } from './config/database';
+
+AppDataSource.initialize()
+    .then(() => {
+        app.listen(PORT, () => console.log(`Server running on http://localhost:${PORT}`));
+    })
+    .catch((err) => {
+        console.error('DB init error', err);
+        process.exit(1);
+    });
